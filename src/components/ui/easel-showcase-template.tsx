@@ -351,6 +351,9 @@ export default function EaselShowcaseTemplate({
 
   const [slide, setSlide] = useState(0)
   const [arc, setArc] = useState(0)
+  const ARC_MAX = ARCHIVE.length - 4
+  const moveArc = (by: number) => setArc((a) => clamp(a + by, 0, ARC_MAX))
+  const swipe = useRef(null as { x: number; y: number; moved: boolean } | null)
   const [liked, setLiked] = useState(false)
   const [dark, setDark] = useState(false)
 
@@ -1041,24 +1044,47 @@ export default function EaselShowcaseTemplate({
               <p className="ea-small ea-wrapm">
                 <Words parts={["Short films, music videos, creative pieces, corporate, sports and live events. Click any frame to watch."]} at={5} />
               </p>
-              <div className="ea-mini-arrows ea-arc-arrows">
-                <button type="button" aria-label="Previous project" onClick={() => setArc((a) => Math.max(0, a - 1))} disabled={arc === 0}>
-                  <Svg d={ICON.left} size={11} stroke={2} />
+              <div className="ea-arc-arrows">
+                <button type="button" aria-label="Previous films" onClick={() => moveArc(-1)} disabled={arc === 0}>
+                  <Svg d={ICON.left} size={20} stroke={2} />
                 </button>
-                <button type="button" aria-label="Next project" onClick={() => setArc((a) => Math.min(ARCHIVE.length - 4, a + 1))} disabled={arc >= ARCHIVE.length - 4}>
-                  <Svg d={ICON.right} size={11} stroke={2} />
+                <button type="button" aria-label="Next films" onClick={() => moveArc(1)} disabled={arc >= ARC_MAX}>
+                  <Svg d={ICON.right} size={20} stroke={2} />
                 </button>
+                <span className="ea-arc-count" aria-live="polite">
+                  {arc + 1}–{arc + 4} / {ARCHIVE.length}
+                </span>
               </div>
             </div>
             <div className="ea-market-right" data-rv>
               <a className="ea-viewall" href={CV_URL} target="_blank" rel="noreferrer">
                 Download CV
               </a>
-              <div className="ea-rail">
+              <div
+                className="ea-rail"
+                onPointerDown={(e) => {
+                  swipe.current = { x: e.clientX, y: e.clientY, moved: false }
+                }}
+                onPointerMove={(e) => {
+                  const s = swipe.current
+                  if (s && Math.abs(e.clientX - s.x) > 8) s.moved = true
+                }}
+                onPointerUp={(e) => {
+                  const s = swipe.current
+                  if (!s) return
+                  const dx = e.clientX - s.x
+                  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - s.y)) moveArc(dx < 0 ? Math.max(1, Math.round(-dx / 180)) : -Math.max(1, Math.round(dx / 180)))
+                }}
+                onClickCapture={(e) => {
+                  // a drag is not a click: don't open the video at the end of a swipe
+                  if (swipe.current?.moved) e.preventDefault()
+                  swipe.current = null
+                }}
+              >
                 <div className="ea-rail-track" style={{ ["--ci" as string]: arc } as CSSProperties}>
                   {ARCHIVE.map((a, i) => (
                     <figure key={a.t} className="ea-arc" style={{ ["--i" as string]: i } as CSSProperties}>
-                      <a href={a.u} target="_blank" rel="noreferrer" tabIndex={i < arc || i >= arc + 4 ? -1 : 0}>
+                      <a href={a.u} target="_blank" rel="noreferrer" draggable={false} tabIndex={i < arc || i >= arc + 4 ? -1 : 0}>
                         <div>
                           <img src={pic(a.k)} alt="" width={220} height={220} />
                         </div>
@@ -1486,7 +1512,13 @@ const CSS =
   ".ea-market-grid{display:grid;grid-template-columns:minmax(0,.27fr) minmax(0,.73fr);gap:24px;align-items:start}" +
   ".ea-market-head{grid-column:1/-1}" +
   ".ea-wrapm{max-width:250px;margin-top:16px}" +
-  ".ea-arc-arrows{margin-top:clamp(40px,17vh,150px)}" +
+  ".ea-arc-arrows{display:flex;align-items:center;gap:12px;margin-top:clamp(32px,12vh,110px)}" +
+  ".ea-arc-arrows button{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);box-shadow:0 10px 22px -12px rgba(0,0,0,.5);transition:transform .3s " + EASE + ",opacity .3s ease}" +
+  ".ea-arc-arrows button:disabled{background:var(--card);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line);cursor:default}" +
+  ".ea-arc-arrows button:not(:disabled):active{transform:scale(.92)}" +
+  ".ea-arc-count{margin-left:6px;font-size:13px;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}" +
+  ".ea-rail{touch-action:pan-y;cursor:grab;user-select:none}" +
+  ".ea-rail:active{cursor:grabbing}" +
   ".ea-market-right{grid-column:2;margin-top:-50px;position:relative;opacity:0;transition:opacity .8s " + EASE + "}" +
   ".ea-market-right.ea-in{opacity:1}" +
   ".ea-market-head{display:grid;grid-template-columns:minmax(0,1fr);}" +
@@ -1582,7 +1614,7 @@ const CSS =
   // hover — only where a mouse can hover
   "@media (hover:hover) and (pointer:fine){" +
   ".ea-link:hover::after,.ea-ghost:hover::after,.ea-textlink:hover::after{transform:scaleX(1);transform-origin:0 50%}" +
-  ".ea-round:hover,.ea-arrows button:hover{transform:scale(1.1)}" +
+  ".ea-round:hover,.ea-arrows button:hover,.ea-arc-arrows button:not(:disabled):hover{transform:scale(1.1)}" +
   ".ea-btn:hover{transform:translate3d(0,-2px,0);box-shadow:0 12px 24px -12px rgba(0,0,0,.45)}" +
   ".ea-arc:hover img,.ea-photo:hover img,.ea-meet:hover>img,.ea-arch:hover>img{transform:scale(1.05)}" +
   ".ea-b1:hover .ea-pile img:nth-child(1){transform:translate(-80%,-44%) rotate(-18deg)}" +
@@ -1592,7 +1624,7 @@ const CSS =
   ".ea-av:hover{transform:translate3d(0,calc(var(--y) - 6px),0) scale(1.08);transition:transform .35s " + EASE + "}" +
   "}" +
   // tablet / phone
-  "@media (max-width:1023px){.ea-links{display:none}.ea-market-grid{grid-template-columns:1fr}.ea-market-right{grid-column:1;margin-top:0}.ea-viewall{position:static;margin-bottom:16px}.ea-price-grid{grid-template-columns:1fr}.ea-foot-grid{grid-template-columns:1fr 1fr}.ea-copy{position:static;grid-column:1/-1}}" +
+  "@media (max-width:1023px){.ea-links{display:none}.ea-market-grid{grid-template-columns:minmax(0,1fr)}.ea-market-right{grid-column:1;margin-top:0;min-width:0}.ea-viewall{position:static;margin-bottom:16px}.ea-price-grid{grid-template-columns:1fr}.ea-foot-grid{grid-template-columns:1fr 1fr}.ea-copy{position:static;grid-column:1/-1}}" +
   "@media (max-width:767px){" +
   ".ea-nav{height:76px;margin-bottom:-76px;padding-top:16px}" +
   ".ea-show{top:84px}.ea-show .ea-btns{margin-top:18px}.ea-wrapp{margin-top:14px}" +
